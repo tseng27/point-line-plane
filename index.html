@@ -1,0 +1,577 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>點線面交響</title>
+<meta name="description" content="依康丁斯基的色彩與點線面理論，在空中作畫，讓抽象畫以西洋樂器演奏。">
+<style>
+  html, body { margin:0; height:100%; overflow:hidden; background:#ece5d5; color:#1d1b19;
+    font-family:"Century Gothic", "Futura", "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
+  [hidden] { display:none !important; }
+  canvas#c { display:block; width:100vw; height:100vh; height:100dvh; touch-action:none; cursor:crosshair; }
+  #start { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:#ece5d5f2; }
+  .card { width:min(640px, calc(100vw - 32px)); max-height:calc(100vh - 32px); overflow:auto; text-align:center; }
+  h1 { font-size:42px; letter-spacing:.25em; margin:0 0 4px; font-weight:700; }
+  .sub { margin:0 0 10px; font-size:14px; color:#5a534a; }
+  ul { text-align:left; line-height:1.9; font-size:15px; padding-left:22px; }
+  table { margin:0 auto; border-collapse:collapse; font-size:14px; text-align:left; }
+  td { padding:2px 10px; }
+  td i { display:inline-block; width:14px; height:14px; border-radius:50%; border:1px solid #0005; vertical-align:-2px; margin-right:6px; }
+  button, a.btn, label.box { font:inherit; font-size:14px; color:#1d1b19; background:#f8f3e8e6; border:1.5px solid #1d1b19aa;
+    border-radius:3px; padding:6px 11px; cursor:pointer; text-decoration:none; display:inline-block; }
+  button:hover, a.btn:hover { background:#fff; }
+  button.on { background:#1d1b19; color:#f8f3e8; }
+  #msg { min-height:1.5em; color:#b3261e; white-space:pre-line; }
+  #tools, #bar { position:fixed; left:8px; right:8px; display:none; flex-wrap:wrap; gap:6px; align-items:center; justify-content:center; }
+  #tools { top:8px; }
+  #bar { bottom:8px; }
+  .sw { width:34px; height:34px; border-radius:50%; padding:0; border:2px solid #1d1b1955; }
+  .sw:hover { background:var(--c); }
+  .sw.on { border-color:#1d1b19; box-shadow:0 0 0 3px #f8f3e8, 0 0 0 5px #1d1b19; }
+  .gap { width:12px; }
+  #info { position:fixed; left:12px; right:12px; font-size:14px; pointer-events:none; text-align:center; display:none; text-shadow:0 0 4px #ece5d5, 0 0 4px #ece5d5; }
+  label.box { display:flex; align-items:center; gap:8px; cursor:default; padding:3px 10px; }
+  input[type=range] { width:90px; accent-color:#1d1b19; }
+  @media (max-width:600px) {
+    .sw { width:31px; height:31px; }
+    .gap { flex-basis:100%; height:0; }
+    #tools button:not(.sw) { padding:5px 7px; font-size:13px; }
+    #bar { flex-wrap:nowrap; overflow-x:auto; justify-content:flex-start; padding-bottom:4px; }
+    #bar > * { flex:none; white-space:nowrap; }
+  }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="抽象畫布，也是樂譜"></canvas>
+<div id="start"><div class="card">
+  <h1>點線面交響</h1>
+  <p class="sub">依康丁斯基《藝術中的精神性》與《點線面》設計：畫布就是樂譜，由左向右演奏</p>
+  <ul>
+    <li><b>捏合拇指與食指</b>在空中作畫，放開就完成一個造形。</li>
+    <li><b>形</b>決定奏法：點、線、折線、三角、方、圓（「自動」會依你畫的樣子判斷）。</li>
+    <li><b>色</b>決定樂器；<b>高低</b>決定音高，<b>左右</b>決定出現的時間，<b>大小</b>決定力度。</li>
+    <li><b>雙手握拳</b>停一秒，清空畫布。</li>
+    <li><b>手勢選單</b>：食指停在按鈕上約 1 秒，或捏合點選。</li>
+  </ul>
+  <table id="legend"></table>
+  <p><button id="goCam">啟動攝影機</button> <button id="goMouse">用滑鼠或觸控</button></p>
+  <p></p>
+  <p style="font-size:13px">建議戴耳機或接喇叭。攝影機影像只在你的裝置上處理，不會上傳。</p>
+  <div id="msg" role="status"></div>
+</div></div>
+<div id="tools"></div>
+<div id="info"></div>
+<div id="bar">
+  <button id="bPlay">暫停 (空白鍵)</button>
+  <button id="bStyle">曲風 (S)</button>
+  <label class="box">速度 <input id="tempo" aria-label="速度" type="range" min="50" max="140" value="88"></label>
+  <label class="box">大小 <input id="size" aria-label="大小" type="range" min="1" max="10" value="5"></label>
+  <button id="bBass" class="on">低音伴奏 (B)</button>
+  <button id="bDemo">範例作品 (D)</button>
+  <button id="bUndo">復原 (Z)</button>
+  <button id="bClear">清空 (C)</button>
+  <button id="bCam">鏡中影 (V)</button>
+  <button id="bSave">存圖 (P)</button>
+</div>
+
+<script src="gesture.js"></script>
+<script type="module">
+const VISION = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const $ = id => document.getElementById(id);
+const canvas = $('c'), ctx = canvas.getContext('2d');
+const ground = document.createElement('canvas'), gctx = ground.getContext('2d');
+const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function rng(seed) { return () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+/* ---------- 色彩：依《藝術中的精神性》的色與樂器聯想（黑色配鋼琴為本作品自訂） ---------- */
+const COLORS = [
+  { id:'yellow', name:'黃 小號', hex:'#f2c314', voice:'trumpet', range:[60,82] },
+  { id:'red',    name:'紅 低音號', hex:'#d63a22', voice:'tuba', range:[36,55] },
+  { id:'blue',   name:'深藍 大提琴', hex:'#1f3f8f', voice:'cello', range:[43,67] },
+  { id:'sky',    name:'淺藍 長笛', hex:'#6fb4dc', voice:'flute', range:[67,91] },
+  { id:'green',  name:'綠 小提琴', hex:'#3f8f55', voice:'violin', range:[57,81] },
+  { id:'orange', name:'橙 教堂鐘', hex:'#e8801c', voice:'bell', range:[55,76] },
+  { id:'violet', name:'紫 英國管', hex:'#6d4a8f', voice:'horn', range:[52,74] },
+  { id:'black',  name:'黑 鋼琴', hex:'#1b1918', voice:'piano', range:[36,84] },
+  { id:'white',  name:'白 休止', hex:'#fdfcf8', voice:null, range:[48,72] }
+];
+const colorOf = id => COLORS.find(c => c.id === id);
+const SHAPES = [['auto','自動'],['point','點'],['line','線'],['zig','折線'],['triangle','三角'],['square','方'],['circle','圓'],['erase','擦除']];
+const SHAPE_NOTE = { point:'點：短促一擊', line:'線：連奏旋律', zig:'折線：跳音', triangle:'三角：上行琶音', square:'方：拍點和弦', circle:'圓：綿長和聲' };
+
+/* ---------- 西洋和聲 ---------- */
+const MAJOR = [0,2,4,5,7,9,11], DMIN = [2,4,5,7,9,10,0], DHARM = [2,4,5,7,9,10,1];
+const chord = (name, tones, scale) => ({ name, tones, scale });
+const ROW = [4,5,7,1,6,3,8,2,11,0,9,10];
+const tri = k => [0,1,2].map(i => ROW[(k * 3 + i) % 12]);
+const STYLES = [
+  { name:'巴洛克 D 小調', bpm:84, bars:[chord('Dm',[2,5,9],DMIN), chord('Gm',[7,10,2],DMIN), chord('C',[0,4,7],DMIN), chord('F',[5,9,0],DMIN), chord('B♭',[10,2,5],DMIN), chord('E°',[4,7,10],DMIN), chord('A',[9,1,4],DHARM), chord('Dm',[2,5,9],DMIN)] },
+  { name:'古典 C 大調', bpm:96, bars:[chord('C',[0,4,7],MAJOR), chord('Am',[9,0,4],MAJOR), chord('F',[5,9,0],MAJOR), chord('G',[7,11,2],MAJOR), chord('C',[0,4,7],MAJOR), chord('F',[5,9,0],MAJOR), chord('G7',[7,11,2,5],MAJOR), chord('C',[0,4,7],MAJOR)] },
+  { name:'印象派', bpm:66, bars:[chord('Cmaj9',[0,4,7,11,2],[0,2,4,6,7,9,11]), chord('B♭9',[10,2,5,8,0],[10,0,2,4,5,7,8]), chord('A♭maj9',[8,0,3,7,10],[8,10,0,2,3,5,7]), chord('全音',[0,4,8],[0,2,4,6,8,10]), chord('Fmaj9',[5,9,0,4,7],[5,7,9,11,0,2,4]), chord('E♭maj9',[3,7,10,2,5],[3,5,7,9,10,0,2]), chord('全音',[1,5,9],[1,3,5,7,9,11]), chord('Cmaj9',[0,4,7,11,2],[0,2,4,6,7,9,11])] },
+  { name:'十二音（向荀白克致意）', bpm:76, bars:[0,1,2,3,2,0,3,1].map((k, i) => chord(`音組 ${k + 1}`, tri(k), [...tri(k), ...tri((k + 1 + i % 2) % 4)])) }
+];
+const BARS = 8, PER_BAR = 8, STEPS = BARS * PER_BAR;            // 每步一個八分音符
+let style = 0;
+const barOf = step => STYLES[style].bars[Math.floor(step / PER_BAR) % BARS];
+function nearest(target, pcs, lo, hi) {
+  let best = null;
+  for (let m = lo; m <= hi; m++) if (pcs.includes(m % 12) && (best === null || Math.abs(m - target) < Math.abs(best - target))) best = m;
+  return best ?? Math.round(target);
+}
+// v：0 為畫面頂端（高音），1 為底部（低音）
+function pitch(v, color, step, strong) {
+  const [lo, hi] = color.range, bar = barOf(step);
+  return nearest(hi - clamp(v, 0, 1) * (hi - lo), strong ? bar.tones : bar.scale, lo, hi);
+}
+function voicing(v, color, step, count) {
+  const [lo, hi] = color.range, tones = barOf(step).tones, out = [];
+  let m = nearest(hi - clamp(v, 0, 1) * (hi - lo) - 5, tones, lo, hi);
+  while (out.length < count && m <= hi + 12) { if (tones.includes(m % 12)) out.push(m); m++; }
+  return out;
+}
+
+/* ---------- 造形與樂句 ---------- */
+let W = 0, H = 0, area = { x:0, y:0, w:1, h:1 };
+let forms = [], seed = 1, running = false, playing = true, bass = true, showCam = true;
+let colorId = 'yellow', shape = 'auto';
+const toPx = p => ({ x:area.x + p.u * area.w, y:area.y + p.v * area.h });
+const toUV = p => ({ u:clamp((p.x - area.x) / area.w, 0, .999), v:clamp((p.y - area.y) / area.h, 0, 1) });
+function bounds(pts) {
+  const xs = pts.map(p => p.x), ys = pts.map(p => p.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  return { x0, x1, y0, y1, w:x1 - x0, h:y1 - y0, cx:(x0 + x1) / 2, cy:(y0 + y1) / 2 };
+}
+function simplify(pts, eps) {
+  if (pts.length < 3) return pts.slice();
+  const a = pts[0], b = pts[pts.length - 1], len = dist(a, b);
+  let far = 0, at = 0;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const p = pts[i], d = len ? Math.abs((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)) / len : dist(a, p);
+    if (d > far) { far = d; at = i; }
+  }
+  return far <= eps ? [a, b] : [...simplify(pts.slice(0, at + 1), eps).slice(0, -1), ...simplify(pts.slice(at), eps)];
+}
+// 由手畫的軌跡判斷造形
+function recognise(pts) {
+  const b = bounds(pts), diag = Math.hypot(b.w, b.h), small = Math.min(W, H) * .045;
+  if (diag < small) return 'point';
+  let length = 0; for (let i = 1; i < pts.length; i++) length += dist(pts[i - 1], pts[i]);
+  if (dist(pts[0], pts[pts.length - 1]) < diag * .3 && length > diag * 2) {
+    let k = 0, far = 0; pts.forEach((p, i) => { const d = Math.hypot(p.x - b.cx, p.y - b.cy); if (d > far) { far = d; k = i; } });
+    const ring = [...pts.slice(k), ...pts.slice(0, k + 1)];
+    let half = 1; ring.forEach((p, i) => { if (dist(ring[0], p) > dist(ring[0], ring[half])) half = i; });    // 在離起點最遠處分成兩半
+    const eps = diag * .085;
+    const corners = simplify(ring.slice(0, half + 1), eps).length + simplify(ring.slice(half), eps).length - 2;
+    return corners <= 3 ? 'triangle' : corners === 4 ? 'square' : 'circle';
+  }
+  const v = simplify(pts, diag * .07);
+  let sharp = 0;
+  for (let i = 1; i < v.length - 1; i++) {
+    const a = Math.atan2(v[i].y - v[i - 1].y, v[i].x - v[i - 1].x), c = Math.atan2(v[i + 1].y - v[i].y, v[i + 1].x - v[i].x);
+    if (Math.abs(Math.atan2(Math.sin(c - a), Math.cos(c - a))) > 1.2) sharp++;
+  }
+  return sharp >= 2 ? 'zig' : 'line';
+}
+function makeForm(pts, kind, color, size) {
+  let type = kind === 'auto' ? recognise(pts) : kind;
+  const b = bounds(pts), unit = Math.min(area.w, area.h);
+  if ((type === 'line' || type === 'zig') && Math.hypot(b.w, b.h) < unit * .04) type = 'point';
+  const f = { type, color, seed:seed++, weight:size, pulse:0, born:performance.now() };
+  if (type === 'line') f.pts = pts.map(toUV);
+  else if (type === 'zig') { const v = simplify(pts, Math.hypot(b.w, b.h) * .07); f.pts = v.map(toUV); }
+  else {
+    const drawn = Math.max(b.w, b.h) / 2;
+    const r = type === 'point' ? unit * (.012 + size * .004) : drawn > unit * .035 ? drawn : unit * (.04 + size * .014);
+    const c = toUV({ x:b.cx, y:b.cy }); f.u = c.u; f.v = c.v; f.r = r / unit;
+    f.angle = (rng(f.seed)() - .5) * (type === 'square' ? .35 : .5);
+  }
+  f.events = compose(f);
+  return f;
+}
+// 把造形翻成樂句；at 是步數（可帶小數）、len 是長度（步）
+function compose(f) {
+  const color = colorOf(f.color), out = [];
+  if (!color.voice) return out;
+  const vel = .35 + f.weight * .065;
+  const add = (at, midi, len, v = vel) => out.push({ at:((at % STEPS) + STEPS) % STEPS, midi, len, vel:clamp(v, .1, 1) });
+  if (f.type === 'line') {
+    const p = f.pts.map(q => ({ s:q.u * STEPS, v:q.v }));
+    const lo = Math.min(...p.map(q => q.s)), hi = Math.max(...p.map(q => q.s));
+    if (hi - lo < 1.5) {                                              // 垂直線：快速撥過一串和弦音
+      const vs = p.map(q => q.v), up = p[p.length - 1].v < p[0].v, n = clamp(Math.round((Math.max(...vs) - Math.min(...vs)) * 12) + 2, 2, 8), s = Math.round(lo);
+      let last = null;
+      for (let i = 0; i < n; i++) { const t = i / (n - 1), v = up ? Math.max(...vs) - t * (Math.max(...vs) - Math.min(...vs)) : Math.min(...vs) + t * (Math.max(...vs) - Math.min(...vs)); const m = pitch(v, color, s, true); if (m !== last) add(s + i * .18, m, 2.5); last = m; }
+      return out;
+    }
+    let held = null;
+    for (let s = Math.round(lo); s <= Math.min(STEPS - 1, Math.max(Math.round(lo), Math.round(hi) - 1)); s++) {
+      let v = null;
+      for (let i = 1; i < p.length && v === null; i++) { const a = p[i - 1], b = p[i]; if ((a.s - s) * (b.s - s) <= 0 && a.s !== b.s) v = a.v + (b.v - a.v) * (s - a.s) / (b.s - a.s); }
+      if (v === null) v = p.reduce((best, q) => Math.abs(q.s - s) < Math.abs(best.s - s) ? q : best).v;
+      const m = pitch(v, color, s, s % 2 === 0);
+      if (held && held.midi === m && s % PER_BAR) held.len += 1; else { add(s, m, 1.15); held = out[out.length - 1]; }
+    }
+  } else if (f.type === 'zig') {
+    for (const q of f.pts) { const s = Math.round(q.u * STEPS); add(s, pitch(q.v, color, s, true), .55, vel * 1.1); }
+  } else {
+    const s = Math.round(f.u * STEPS), wide = f.r * Math.min(area.w, area.h) / area.w * STEPS * 2;
+    if (f.type === 'point') add(s, pitch(f.v, color, s, s % 2 === 0), .6);
+    else if (f.type === 'circle') { const start = Math.round((f.u * STEPS - wide / 2) / 2) * 2, len = clamp(Math.round(wide), 4, 24); voicing(f.v, color, start < 0 ? 0 : start, 3).forEach((m, i) => add(start + i * .12, m, len, vel * .62)); }
+    else if (f.type === 'square') { const start = Math.round((f.u * STEPS - wide / 2) / 2) * 2, n = clamp(Math.round(wide / 2), 1, 8); for (let i = 0; i < n; i++) { const at = (start + i * 2 + STEPS) % STEPS; for (const m of voicing(f.v, color, at, 3)) add(at, m, 1.4, vel * (i ? .55 : .75)); } }
+    else if (f.type === 'triangle') { const start = Math.round(f.u * STEPS - wide / 2), n = clamp(Math.round(wide), 3, 8), at = ((start % STEPS) + STEPS) % STEPS, notes = voicing(Math.min(1, f.v + f.r), color, at, n); notes.forEach((m, i) => add(start + i * Math.max(.5, wide / n), m, .8, vel * (i ? .7 : 1.05))); }
+  }
+  return out;
+}
+function recompose() { for (const f of forms) f.events = compose(f); }
+function extent(f) {
+  if (f.pts) { const b = bounds(f.pts.map(toPx)); return b; }
+  const c = toPx(f), r = f.r * Math.min(area.w, area.h);
+  return { x0:c.x - r, x1:c.x + r, y0:c.y - r, y1:c.y + r };
+}
+// 白色造形範圍內的聲音靜默
+function hushed(step, v) {
+  const x = area.x + step / STEPS * area.w, y = v === null ? null : area.y + v * area.h;
+  return forms.some(f => { if (f.color !== 'white') return false; const b = extent(f); return x >= b.x0 - 2 && x <= b.x1 && (y === null || (y >= b.y0 - 12 && y <= b.y1 + 12)); });
+}
+const centreV = f => f.pts ? f.pts.reduce((s, p) => s + p.v, 0) / f.pts.length : f.v;
+function addForm(f, sound = true) {
+  forms.push(f); if (forms.length > 140) forms.shift();
+  f.pulse = 1;
+  if (sound && ac) { const t = ac.currentTime + .02, step = stepSeconds(); const first = f.events.slice(0, f.type === 'line' || f.type === 'zig' || f.type === 'triangle' ? 4 : 3); const base = Math.min(...first.map(e => e.at)); first.forEach(e => note(colorOf(f.color), e, t + ((e.at - base + STEPS) % STEPS) * step * .5, Math.min(e.len, 4) * step * .7, .6)); }
+}
+function eraseAt(p) {
+  for (let i = forms.length - 1; i >= 0; i--) {
+    const f = forms[i];
+    const hit = f.pts ? f.pts.map(toPx).some((q, k, a) => { if (!k) return dist(p, q) < 22; const o = a[k - 1], dx = q.x - o.x, dy = q.y - o.y, t = clamp(((p.x - o.x) * dx + (p.y - o.y) * dy) / (dx * dx + dy * dy || 1), 0, 1); return Math.hypot(p.x - o.x - dx * t, p.y - o.y - dy * t) < 18; }) : dist(p, toPx(f)) < f.r * Math.min(area.w, area.h) + 8;
+    if (hit) { forms.splice(i, 1); return true; }
+  }
+  return false;
+}
+
+/* ---------- 西洋樂器合成 ---------- */
+let ac, master, wet, noise, live = 0;
+function initAudio() {
+  if (ac) { ac.resume(); return; }
+  ac = new AudioContext(); master = ac.createGain(); master.gain.value = .8;
+  const comp = ac.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 6; master.connect(comp).connect(ac.destination);
+  const conv = ac.createConvolver(), n = Math.floor(ac.sampleRate * 2.4), ir = ac.createBuffer(2, n, ac.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let lp = 0; for (let i = 0; i < n; i++) { lp += .5 * (Math.random() * 2 - 1 - lp); d[i] = lp * Math.pow(1 - i / n, 2.6) * 1.3; } }
+  conv.buffer = ir; wet = ac.createGain(); wet.gain.value = .3; wet.connect(conv).connect(master);
+  noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+}
+const freq = m => 440 * Math.pow(2, (m - 69) / 12);
+//                 波形、失諧、濾波、起音、持續比例、顫音、音量
+const TIMBRE = {
+  trumpet:{ waves:[['sawtooth',1,1],['square',1.003,.25]], cut:[900,3600], q:2.2, attack:.035, sustain:.7, vib:[5.5,.004], gain:.11 },
+  tuba:   { waves:[['sawtooth',1,.8],['square',.5,.35],['sine',1,.8]], cut:[240,720], q:1.4, attack:.05, sustain:.75, vib:[4,.002], gain:.19 },
+  cello:  { waves:[['sawtooth',1,.7],['sawtooth',1.006,.6],['triangle',.5,.25]], cut:[600,1300], q:.9, attack:.11, sustain:.85, vib:[5,.007], gain:.12 },
+  violin: { waves:[['sawtooth',1,.65],['sawtooth',.995,.5]], cut:[1800,3400], q:1.1, attack:.08, sustain:.82, vib:[6,.009], gain:.085 },
+  flute:  { waves:[['sine',1,1],['triangle',2,.14]], cut:[4000,6000], q:.4, attack:.075, sustain:.85, vib:[5.2,.006], gain:.16, breath:.025 },
+  horn:   { waves:[['square',1,.6],['sawtooth',2,.12]], cut:[900,1500], q:3.2, attack:.06, sustain:.75, vib:[5,.005], gain:.12 }
+};
+function note(color, e, t, seconds, scale = 1) {
+  if (!ac || !color.voice || live > 130) return;
+  const out = ac.createGain(), pan = ac.createStereoPanner(), f0 = freq(e.midi), vel = e.vel * scale;
+  pan.pan.value = clamp(e.at / STEPS * 1.2 - .6, -.6, .6); out.connect(pan); pan.connect(master); pan.connect(wet);
+  const nodes = [];
+  const osc = (type, f, dest, start, stop) => { const o = ac.createOscillator(); o.type = type; o.frequency.value = f; o.connect(dest); o.start(start); o.stop(stop); nodes.push(o); return o; };
+  const partial = (type, f, level, decay, attack) => { const g = ac.createGain(); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(.0002, level), t + attack); g.gain.exponentialRampToValueAtTime(.0001, t + decay); g.connect(out); osc(type, f, g, t, t + decay + .05); };
+  if (color.voice === 'piano') {
+    const long = clamp(2.8 - (e.midi - 36) * .035, .7, 2.8), a = .2 * vel;
+    [[1,1,1],[2.002,.45,.6],[3.006,.22,.42],[4.012,.1,.28],[5.03,.06,.18]].forEach(([k, l, d]) => partial(k === 1 ? 'triangle' : 'sine', f0 * k, a * l, long * d, .004));
+  } else if (color.voice === 'bell') {
+    const a = .13 * vel;
+    [[.5,.5,3.6],[1,1,3],[1.19,.4,2.2],[1.5,.3,1.7],[2,.5,1.5],[2.74,.25,.9],[3.76,.16,.6]].forEach(([k, l, d]) => partial('sine', f0 * k, a * l, d, .004));
+  } else {
+    const s = TIMBRE[color.voice], a = Math.max(.0002, s.gain * vel), hold = Math.max(s.attack + .06, seconds), end = t + hold + .22;
+    const filter = ac.createBiquadFilter(); filter.type = 'lowpass'; filter.Q.value = s.q;
+    filter.frequency.setValueAtTime(s.cut[0], t); filter.frequency.linearRampToValueAtTime(s.cut[0] + (s.cut[1] - s.cut[0]) * clamp(vel, .2, 1), t + s.attack * 2.2);
+    const env = ac.createGain(); env.gain.setValueAtTime(.0001, t); env.gain.exponentialRampToValueAtTime(a, t + s.attack);
+    env.gain.exponentialRampToValueAtTime(a * s.sustain, t + hold); env.gain.exponentialRampToValueAtTime(.0001, end);
+    filter.connect(env).connect(out);
+    const lfo = ac.createOscillator(), depth = ac.createGain(); lfo.frequency.value = s.vib[0];
+    depth.gain.setValueAtTime(0, t); depth.gain.linearRampToValueAtTime(f0 * s.vib[1], t + Math.min(hold, .45)); lfo.connect(depth); lfo.start(t); lfo.stop(end); nodes.push(lfo);
+    for (const [type, k, l] of s.waves) { const g = ac.createGain(); g.gain.value = l; g.connect(filter); depth.connect(osc(type, f0 * k, g, t, end).frequency); }
+    if (s.breath) { const src = ac.createBufferSource(), band = ac.createBiquadFilter(), g = ac.createGain(); src.buffer = noise; src.loop = true; band.type = 'bandpass'; band.frequency.value = f0 * 2; band.Q.value = 3; g.gain.value = s.breath * 4; src.connect(band).connect(g).connect(env); src.start(t); src.stop(end); nodes.push(src); }
+  }
+  live++;
+  nodes[0].onended = () => { live--; setTimeout(() => pan.disconnect(), 2500); };      // 第一個振盪器持續最久
+}
+
+/* ---------- 演奏 ---------- */
+let nextStep = 0, nextTime = 0, bpm = STYLES[0].bpm;
+const pending = [];
+const stepSeconds = () => 30 / bpm;
+function schedule() {
+  if (!ac || !running || !playing || ac.state !== 'running') return;
+  if (nextTime < ac.currentTime - .05) nextTime = ac.currentTime + .06;
+  while (nextTime < ac.currentTime + .13) {
+    const sec = stepSeconds();
+    for (const f of forms) for (const e of f.events) {
+      if (Math.floor(e.at) !== nextStep || hushed(nextStep, centreV(f))) continue;
+      const t = nextTime + (e.at - nextStep) * sec;
+      note(colorOf(f.color), e, t, e.len * sec * .95);
+      pending.push({ t, f });
+    }
+    if (bass && forms.length && nextStep % 4 === 0 && !hushed(nextStep, null)) {
+      const tones = barOf(nextStep).tones, root = nearest(43, [tones[nextStep % PER_BAR ? 2 : 0]], 36, 50);
+      note(colorOf('blue'), { at:nextStep, midi:root, vel:.34 }, nextTime, sec * 3.4);
+    }
+    nextTime += sec; nextStep = (nextStep + 1) % STEPS;
+  }
+}
+setInterval(schedule, 25);
+function playhead() {
+  if (!ac || !playing) return nextStep;
+  return ((nextStep - Math.max(0, nextTime - ac.currentTime) / stepSeconds()) % STEPS + STEPS) % STEPS;
+}
+
+/* ---------- 範例作品 ---------- */
+// 以畫布比例描述：[造形, 顏色, 點串或中心, 半徑, 大小]
+const WORK = [
+  ['circle','blue',[.14,.64],.17,6], ['circle','violet',[.68,.34],.12,5], ['square','red',[.34,.78],.09,6], ['square','red',[.82,.8],.08,5],
+  ['line','green',[[.03,.42],[.1,.3],[.2,.36],[.29,.18],[.38,.27],[.47,.2]],0,5], ['line','sky',[[.52,.12],[.6,.2],[.69,.08],[.8,.17],[.88,.11]],0,4],
+  ['zig','black',[[.24,.58],[.31,.44],[.38,.62],[.45,.46],[.52,.6]],0,6], ['triangle','yellow',[.56,.55],.13,7], ['triangle','yellow',[.93,.4],.08,6],
+  ['line','black',[[.755,.72],[.75,.3]],0,5], ['point','orange',[.07,.16],0,8], ['point','orange',[.505,.34],0,7], ['point','black',[.61,.86],0,6],
+  ['point','black',[.66,.8],0,5], ['point','black',[.71,.74],0,4], ['circle','orange',[.4,.12],.055,5], ['line','blue',[[.58,.68],[.72,.62],[.86,.66],[.98,.58]],0,6]
+];
+let demoTimers = [];
+function stopDemo() { demoTimers.forEach(clearTimeout); demoTimers = []; }
+function demo() {
+  stopDemo(); forms = [];
+  const unit = Math.min(area.w, area.h);
+  WORK.forEach(([type, color, where, r, size], i) => demoTimers.push(setTimeout(() => {
+    let pts;
+    if (typeof where[0] === 'number') { const c = toPx({ u:where[0], v:where[1] }), half = r * unit; pts = half ? [{ x:c.x - half, y:c.y - half }, { x:c.x + half, y:c.y + half }] : [c]; }
+    else pts = where.map(([u, v]) => toPx({ u, v }));
+    const f = makeForm(pts, type, color, size);
+    if (type === 'zig') { f.pts = pts.map(toUV); f.events = compose(f); }
+    addForm(f, false);
+  }, i * 130)));
+}
+
+/* ---------- 版面與底圖 ---------- */
+function layout() {
+  const top = running ? $('tools').offsetHeight + 38 : 10, bottom = running ? $('bar').offsetHeight + 18 : 10;
+  area = { x:14, y:top, w:Math.max(100, W - 28), h:Math.max(100, H - top - bottom) };
+  $('info').style.top = (top - 24) + 'px';
+  makeGround();
+}
+function makeGround() {
+  const r = rng(5);
+  gctx.fillStyle = '#ece5d5'; gctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 26; i++) { const x = r() * W, y = r() * H, s = 90 + r() * 260, g = gctx.createRadialGradient(x, y, 0, x, y, s), c = ['214,180,120','255,252,240','150,170,185','205,150,130'][i % 4]; g.addColorStop(0, `rgba(${c},${.1 + r() * .12})`); g.addColorStop(1, `rgba(${c},0)`); gctx.fillStyle = g; gctx.fillRect(x - s, y - s, s * 2, s * 2); }
+  for (let i = 0; i < W * H / 130; i++) { gctx.fillStyle = r() < .5 ? `rgba(90,75,55,${r() * .13})` : `rgba(255,255,255,${r() * .4})`; gctx.fillRect(r() * W, r() * H, 1 + r(), 1 + r()); }
+  gctx.lineWidth = 1;
+  for (let i = 0; i <= BARS; i++) { const x = area.x + area.w * i / BARS; gctx.strokeStyle = 'rgba(40,34,28,.13)'; gctx.beginPath(); gctx.moveTo(x, area.y); gctx.lineTo(x, area.y + area.h); gctx.stroke(); }
+  gctx.font = '12px "Century Gothic",sans-serif'; gctx.fillStyle = 'rgba(40,34,28,.45)'; gctx.textAlign = 'left';
+  STYLES[style].bars.forEach((b, i) => gctx.fillText(b.name, area.x + area.w * i / BARS + 5, area.y + area.h - 6));
+}
+function resize() {
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  for (const c of [canvas, ground]) { c.width = W * dpr; c.height = H * dpr; c.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0); }
+  layout(); recompose();
+}
+
+/* ---------- 繪製 ---------- */
+function polygon(c, n, r, turn) { c.beginPath(); for (let i = 0; i < n; i++) { const a = turn + i / n * Math.PI * 2; i ? c.lineTo(Math.cos(a) * r, Math.sin(a) * r) : c.moveTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); }
+function drawForm(f, now) {
+  const color = colorOf(f.color).hex, grow = clamp((now - f.born) / 260, 0, 1), pop = 1 + f.pulse * .09, unit = Math.min(area.w, area.h), r = rng(f.seed);
+  ctx.save();
+  if (f.pts) {
+    const p = f.pts.map(toPx), width = (2 + f.weight * 1.5) * (1 + f.pulse * .7);
+    ctx.lineCap = 'round'; ctx.lineJoin = f.type === 'zig' ? 'miter' : 'round'; ctx.miterLimit = 6;
+    const path = () => { ctx.beginPath(); ctx.moveTo(p[0].x, p[0].y); if (f.type === 'zig') p.slice(1).forEach(q => ctx.lineTo(q.x, q.y)); else { for (let i = 1; i < p.length - 1; i++) ctx.quadraticCurveTo(p[i].x, p[i].y, (p[i].x + p[i + 1].x) / 2, (p[i].y + p[i + 1].y) / 2); ctx.lineTo(p[p.length - 1].x, p[p.length - 1].y); } };
+    if (f.pulse > .02) { ctx.strokeStyle = color; ctx.globalAlpha = f.pulse * .25; ctx.lineWidth = width * 3.4; path(); ctx.stroke(); }
+    ctx.globalAlpha = .93; ctx.strokeStyle = color; ctx.lineWidth = width; path(); ctx.stroke();
+    ctx.globalAlpha = .55; ctx.strokeStyle = '#1b1918'; ctx.lineWidth = 1;
+    ctx.translate(5 + r() * 6, 7 + r() * 7); path(); ctx.stroke();                // 伴行的細黑線
+  } else {
+    const c = toPx(f), size = f.r * unit * grow * pop;
+    ctx.translate(c.x, c.y);
+    if (f.type === 'circle' || f.type === 'point') {
+      const halo = size * (f.type === 'circle' ? 1.55 : 2.3) * (1 + f.pulse * .35), g = ctx.createRadialGradient(0, 0, size * .6, 0, 0, halo);
+      g.addColorStop(0, color); g.addColorStop(1, 'rgba(236,229,213,0)');
+      ctx.globalAlpha = .22 + f.pulse * .4; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, halo, 0, 7); ctx.fill();
+      ctx.globalAlpha = f.type === 'point' ? .96 : .8; ctx.fillStyle = color; ctx.beginPath(); ctx.arc(0, 0, size, 0, 7); ctx.fill();
+      if (f.type === 'circle') {
+        ctx.globalAlpha = .75; ctx.fillStyle = f.color === 'black' ? '#d63a22' : '#1b1918'; ctx.beginPath(); ctx.arc(size * (r() - .5) * .6, size * (r() - .5) * .6, size * (.18 + r() * .22), 0, 7); ctx.fill();
+        ctx.strokeStyle = '#1b1918'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(0, 0, size * (1.12 + r() * .12), r() * 6, r() * 6 + 3.6); ctx.stroke();
+      }
+    } else {
+      ctx.rotate(f.angle); ctx.globalAlpha = .84; ctx.fillStyle = color;
+      if (f.type === 'square') {
+        const s = size * .86; ctx.fillRect(-s, -s, s * 2, s * 2);
+        const cell = s * .36; ctx.globalAlpha = .8;
+        for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if ((i + j) % 2 === 0) { ctx.fillStyle = (i * j) % 3 ? '#f8f3e8' : '#1b1918'; ctx.fillRect(s * .35 + i * cell, -s * 1.28 + j * cell, cell, cell); }
+        ctx.strokeStyle = '#1b1918'; ctx.lineWidth = 1.4; ctx.strokeRect(-s * 1.13, -s * .82, s * 2, s * 2);
+      } else {
+        polygon(ctx, 3, size * 1.15, -Math.PI / 2); ctx.fill();
+        ctx.strokeStyle = '#1b1918'; ctx.lineWidth = 1.5; ctx.save(); ctx.translate(size * .12, -size * .08); polygon(ctx, 3, size * 1.15, -Math.PI / 2 + .07); ctx.stroke(); ctx.restore();
+        ctx.beginPath(); ctx.moveTo(0, -size * 1.7); ctx.lineTo(size * (r() - .5), size); ctx.stroke();
+      }
+    }
+    if (f.color === 'white') { ctx.globalAlpha = .6; ctx.setLineDash([5, 5]); ctx.strokeStyle = '#1b1918'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, 0, size * 1.2, 0, 7); ctx.stroke(); }
+  }
+  ctx.restore();
+}
+
+/* ---------- 作畫 ---------- */
+const pens = new Map();
+function penStart(key, p) {
+  if (shape === 'erase') { eraseAt(p); pens.set(key, { erase:true }); return; }
+  stopDemo(); pens.set(key, { pts:[p], color:colorId, kind:shape });
+}
+function penMove(key, p) {
+  const s = pens.get(key); if (!s) return;
+  if (s.erase) { eraseAt(p); return; }
+  if (dist(s.pts[s.pts.length - 1], p) > 4 && s.pts.length < 600) s.pts.push(p);
+}
+function penEnd(key) {
+  const s = pens.get(key); pens.delete(key);
+  if (!s || s.erase) return null;
+  const f = makeForm(s.pts, s.kind, s.color, +$('size').value);
+  addForm(f);
+  say(`${colorOf(f.color).name} ・ ${f.color === 'white' ? '休止：此範圍靜默' : SHAPE_NOTE[f.type]}`);
+  return f;
+}
+let notice = '', noticeUntil = 0;
+function say(text) { notice = text; noticeUntil = performance.now() + 2600; }
+canvas.addEventListener('pointerdown', e => { if (!running) return; initAudio(); canvas.setPointerCapture(e.pointerId); penStart('p' + e.pointerId, { x:e.clientX, y:e.clientY }); });
+canvas.addEventListener('pointermove', e => penMove('p' + e.pointerId, { x:e.clientX, y:e.clientY }));
+for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, e => penEnd('p' + e.pointerId));
+
+/* ---------- 手部追蹤 ---------- */
+let video, landmarker, lastTime = -1, handId = 0, fistHold = 0, cleared = false;
+const hands = [];
+async function startCamera() {
+  const msg = $('msg');
+  if (!navigator.mediaDevices?.getUserMedia) { msg.textContent = '這裡無法使用攝影機。請用 Chrome 或 Edge 以 https 網址開啟，或改用滑鼠與觸控。'; return; }
+  try {
+    msg.textContent = '要求攝影機權限中…';
+    const stream = await navigator.mediaDevices.getUserMedia({ video:{ width:{ ideal:960 }, height:{ ideal:540 }, frameRate:{ ideal:60 } }, audio:false });
+    video = document.createElement('video'); video.muted = true; video.playsInline = true; video.srcObject = stream; await video.play();
+    msg.textContent = '載入手部追蹤模型…';
+    const { HandLandmarker, FilesetResolver } = await import(VISION + '/vision_bundle.mjs');
+    const files = await FilesetResolver.forVisionTasks(VISION + '/wasm');
+    const make = delegate => HandLandmarker.createFromOptions(files, { baseOptions:{ modelAssetPath:MODEL, delegate }, runningMode:'VIDEO', numHands:2 });
+    landmarker = await make('GPU').catch(() => make('CPU'));
+    enter();
+  } catch (err) {
+    console.error(err); video?.srcObject?.getTracks().forEach(t => t.stop()); video = null;
+    msg.textContent = { NotAllowedError:'攝影機權限被拒絕，請允許後重試。', NotFoundError:'找不到攝影機。', NotReadableError:'攝影機被其他程式占用。' }[err.name] || '啟動失敗，請檢查網路後重試。';
+  }
+}
+function videoRect() { const k = Math.max(W / video.videoWidth, H / video.videoHeight), w = video.videoWidth * k, h = video.videoHeight * k; return { x:(W - w) / 2, y:(H - h) / 2, w, h }; }
+function detect(now) {
+  if (!landmarker || !video || video.readyState < 2 || video.currentTime === lastTime) return;
+  lastTime = video.currentTime;
+  const r = videoRect();
+  updateHands(GestureUI.filter(landmarker.detectForVideo(video, now).landmarks.map(l => l.map(p => ({ x:r.x + (1 - p.x) * r.w, y:r.y + p.y * r.h }))), now), now);
+}
+function updateHands(found, now) {
+  const free = new Set(hands);
+  for (const pts of found) {
+    let h = null, best = Math.max(W, H) * .22;
+    for (const o of free) { const d = dist(o.pts[0], pts[0]); if (d < best) { best = d; h = o; } }
+    if (h) { free.delete(h); const palm = dist(pts[0], pts[9]) || 1, prev = h.pts; h.pts = pts.map((p, i) => { const a = clamp(.4 + dist(p, prev[i]) / palm * 1.8, .4, 1); return { x:prev[i].x + (p.x - prev[i].x) * a, y:prev[i].y + (p.y - prev[i].y) * a }; }); }
+    else hands.push(h = { id:'h' + ++handId, pts, age:0, pinch:false });
+    h.seen = now; h.age++;
+    const p = h.pts, palm = dist(p[0], p[9]) || 1, gap = dist(p[4], p[8]) / palm;
+    const curled = [8, 12, 16, 20].filter(i => dist(p[0], p[i]) < palm * 1.15).length;
+    h.fist = curled === 4;
+    const pinch = !h.fist && (h.pinch ? gap < .5 : gap < .28 && h.age > 2);
+    h.tip = pinch ? { x:(p[4].x + p[8].x) / 2, y:(p[4].y + p[8].y) / 2 } : p[8];
+    if (pinch && !h.pinch) penStart(h.id, h.tip); else if (pinch) penMove(h.id, h.tip); else if (h.pinch) penEnd(h.id);
+    h.pinch = pinch;
+  }
+  dropLost(now);
+}
+function dropLost(now) { for (const h of [...hands]) if (now - h.seen > 280) { if (h.pinch) penEnd(h.id); hands.splice(hands.indexOf(h), 1); } }
+
+/* ---------- 畫面 ---------- */
+let prevT = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - prevT) / 1000); prevT = now;
+  if (!ground.width || !ground.height) return;                    // 視窗尚未有尺寸
+  try { detect(now); } catch (err) { console.error(err); }
+  dropLost(now);
+  if (ac) while (pending.length && pending[0].t <= ac.currentTime) pending.shift().f.pulse = 1;
+  ctx.drawImage(ground, 0, 0, W, H);
+  if (showCam && video?.videoWidth) {
+    const r = videoRect(); ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = .24; ctx.filter = 'grayscale(1) contrast(1.25) brightness(1.2)';
+    ctx.translate(W, 0); ctx.scale(-1, 1); ctx.drawImage(video, W - r.x - r.w, r.y, r.w, r.h); ctx.restore();
+  }
+  for (const f of forms) { drawForm(f, now); f.pulse *= Math.exp(-4.5 * dt); }
+  for (const s of pens.values()) {
+    if (s.erase) continue;
+    ctx.save(); ctx.strokeStyle = s.color === 'white' ? '#8a847a' : colorOf(s.color).hex; ctx.lineWidth = 2 + +$('size').value * 1.2; ctx.lineCap = ctx.lineJoin = 'round'; ctx.globalAlpha = .75;
+    ctx.beginPath(); s.pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); if (s.pts.length === 1) ctx.lineTo(s.pts[0].x + .1, s.pts[0].y); ctx.stroke(); ctx.restore();
+  }
+  if (running) {
+    const head = playhead(), x = area.x + head / STEPS * area.w;
+    ctx.fillStyle = 'rgba(214,58,34,.08)'; ctx.fillRect(x - 24, area.y, 24, area.h);
+    ctx.strokeStyle = 'rgba(27,25,24,.75)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, area.y); ctx.lineTo(x, area.y + area.h); ctx.stroke();
+    ctx.fillStyle = '#d63a22'; ctx.beginPath(); ctx.arc(x, area.y, 5, 0, 7); ctx.fill();
+  }
+  for (const h of hands) {
+    ctx.strokeStyle = 'rgba(27,25,24,.35)'; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.beginPath();
+    for (const [a, b] of BONES) { ctx.moveTo(h.pts[a].x, h.pts[a].y); ctx.lineTo(h.pts[b].x, h.pts[b].y); }
+    ctx.stroke(); ctx.beginPath(); ctx.arc(h.tip.x, h.tip.y, h.pinch ? 7 : 11, 0, 7);
+    ctx.fillStyle = h.pinch ? colorOf(colorId).hex : 'rgba(255,255,255,.4)'; ctx.fill(); ctx.strokeStyle = '#1b1918'; ctx.lineWidth = 2; ctx.stroke();
+  }
+  const fists = hands.filter(h => h.fist).length;
+  fistHold = fists === 2 ? fistHold + dt : 0;
+  if (fistHold > 1 && !cleared) { cleared = true; clearAll(); say('畫布已清空（按「復原」可救回）'); }
+  if (!fists) cleared = false;
+  if (running) {
+    const head = Math.floor(playhead());
+    $('info').textContent = now < noticeUntil ? notice : `${STYLES[style].name} ・ 第 ${Math.floor(head / PER_BAR) + 1} 小節 ${barOf(head).name}` + (forms.length ? '' : video ? ' ・ 捏合手指開始作畫' : ' ・ 拖曳滑鼠開始作畫');
+  }
+}
+
+/* ---------- 介面 ---------- */
+let trash = [];
+function clearAll() { stopDemo(); if (forms.length) { trash = forms; forms = []; } pens.clear(); }
+function undo() { if (forms.length) forms.pop(); else if (trash.length) { forms = trash; trash = []; recompose(); } }
+function pickColor(id) { colorId = id; if (shape === 'erase') pickShape('auto'); for (const b of document.querySelectorAll('.sw')) b.classList.toggle('on', b.dataset.color === id); say(colorOf(id).name); }
+function pickShape(id) { shape = id; for (const b of document.querySelectorAll('[data-tool]')) b.classList.toggle('on', b.dataset.tool === id); }
+function cycleStyle(first) {
+  if (first !== true) style = (style + 1) % STYLES.length;
+  bpm = STYLES[style].bpm; $('tempo').value = bpm; $('bStyle').textContent = `曲風：${STYLES[style].name} (S)`;
+  if (running) layout(); else makeGround(); recompose();
+}
+function togglePlay() { playing = !playing; if (playing && ac) nextTime = ac.currentTime + .06; else pending.length = 0; $('bPlay').textContent = playing ? '暫停 (空白鍵)' : '播放 (空白鍵)'; }
+function toggleBass() { bass = !bass; $('bBass').classList.toggle('on', bass); }
+function save() { const a = document.createElement('a'); a.download = '點線面交響.png'; a.href = canvas.toDataURL('image/png'); a.click(); }
+function enter() { running = true; $('start').style.display = 'none'; $('tools').style.display = $('bar').style.display = 'flex'; $('info').style.display = 'block'; layout(); recompose(); if (ac) nextTime = ac.currentTime + .1; nextStep = 0; }
+for (const c of COLORS) {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'sw'; b.title = c.name; b.setAttribute('aria-label', c.name); b.dataset.color = c.id; b.style.background = c.hex; b.style.setProperty('--c', c.hex);
+  b.onclick = () => { pickColor(c.id); b.blur(); }; $('tools').append(b);
+}
+$('tools').append(Object.assign(document.createElement('span'), { className:'gap' }));
+for (const [id, name] of SHAPES) { const b = document.createElement('button'); b.type = 'button'; b.dataset.tool = id; b.textContent = name; b.onclick = () => { pickShape(id); b.blur(); }; $('tools').append(b); }
+$('legend').innerHTML = [0, 3, 6].map(i => '<tr>' + COLORS.slice(i, i + 3).map(c => `<td><i style="background:${c.hex}"></i>${c.name}</td>`).join('') + '</tr>').join('');
+const actions = { ' ':togglePlay, s:cycleStyle, b:toggleBass, d:demo, z:undo, c:clearAll, v:() => showCam = !showCam, p:save };
+for (const [id, key] of [['bPlay',' '], ['bStyle','s'], ['bBass','b'], ['bDemo','d'], ['bUndo','z'], ['bClear','c'], ['bCam','v'], ['bSave','p']]) $(id).onclick = e => { initAudio(); const b = e.currentTarget; actions[key](); b.blur(); };
+$('tempo').oninput = e => bpm = +e.target.value;
+for (const id of ['tempo', 'size']) $(id).onchange = e => e.target.blur();
+addEventListener('keydown', e => {
+  if (!running || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  const k = e.key.toLowerCase();
+  if (k >= '1' && k <= '9') pickColor(COLORS[+k - 1].id);
+  else if (actions[k]) { e.preventDefault(); actions[k](); }
+});
+$('goCam').onclick = async e => { const b = e.currentTarget; b.disabled = true; initAudio(); await startCamera(); b.disabled = false; };
+$('goMouse').onclick = () => { initAudio(); enter(); };
+GestureUI.config({ audio:() => ac });
+addEventListener('resize', resize); resize(); pickColor('yellow'); notice = ''; noticeUntil = 0; pickShape('auto'); cycleStyle(true); requestAnimationFrame(frame);
+if (location.hostname === 'localhost' && location.search === '?test') window.__abs = { get forms() { return forms; }, get area() { return area; }, get live() { return live; }, get step() { return playhead(); }, get audio() { return ac; }, get master() { return master; }, hands, updateHands, recognise, makeForm, addForm, demo, pickColor, pickShape, cycleStyle, clearAll, undo, hushed, STYLES };
+</script>
+</body>
+</html>
